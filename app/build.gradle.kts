@@ -10,8 +10,8 @@ android {
         applicationId = "com.qqpustota.morphaudio"
         minSdk = 24
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.0.2"
+        versionCode = 4
+        versionName = "1.0.3"
     }
     buildFeatures { compose = true }
     compileOptions {
@@ -30,5 +30,7 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("dev.ffmpegkit-maintained:ffmpeg-kit-full-gpl:6.0.3")
+    // FFmpegKit 6.0.3 does not declare this dependency transitively.
+    implementation("com.arthenica:smart-exception-java:0.2.1")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
