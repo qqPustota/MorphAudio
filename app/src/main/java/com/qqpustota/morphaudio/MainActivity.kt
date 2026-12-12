@@ -267,9 +267,11 @@ private suspend fun convertAllFiles(
                     saveIntoDownloads(context, output, mimeForFormat(format))
                 }
                 successes++
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
+                // Also catch native-library linkage errors; Exception misses UnsatisfiedLinkError.
                 val name = names.getOrNull(index) ?: "Файл ${index + 1}"
-                failures.add("$name: ${e.localizedMessage ?: "ошибка конвертации"}")
+                val detail = e.message ?: e.javaClass.simpleName
+                failures.add("$name: ${e.javaClass.simpleName}: $detail")
             } finally {
                 withContext(Dispatchers.IO) {
                     input?.delete()
