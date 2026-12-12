@@ -1,7 +1,10 @@
 package com.qqpustota.morphaudio
 
+import android.Manifest
 import android.content.ContentValues
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
@@ -36,7 +39,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.util.Locale
+import java.io.IOException
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -65,6 +68,13 @@ private fun MorphAudioScreen() {
     var progress by remember { mutableStateOf(0f) }
     var done by remember { mutableIntStateOf(0) }
 
+    val legacyPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) scope.launch { convertAllFiles(context, selected, format, quality, names,
+            onStatus = { status = it }, onProgress = { current, total -> done = current; progress = current.toFloat() / total.coerceAtLeast(1) },
+            onBusy = { busy = it }) }
+        else status = "Нужно разрешение на сохранение файлов в Download"
+    }
+
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         selected = uris
         names = uris.map { uri -> uri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':') ?: "Аудиофайл" }
@@ -72,71 +82,6 @@ private fun MorphAudioScreen() {
         done = 0
     }
 
-    fun mimeFor(ext: String) = when (ext) {
-        "mp3" -> "audio/mpeg"
-        "flac" -> "audio/flac"
-        "opus" -> "audio/opus"
-        else -> "audio/ogg"
-    }
-
-    suspend fun convertAll() {
-        busy = true
-        done = 0
-        progress = 0f
-        var successes = 0
-        val folder = File(context.getExternalFilesDir(Environment.DIRECTORY_MUSIC), "MorphAudio")
-        folder.mkdirs()
-        selected.forEachIndexed { index, uri ->
-            try {
-                status = "Обработка ${index + 1} из ${selected.size}…"
-                val input = withContext(Dispatchers.IO) {
-                    val ext = context.contentResolver.getType(uri)?.substringAfter('/') ?: "audio"
-                    File(context.cacheDir, "input_${System.nanoTime()}.${ext.replace("mpeg", "mp3")}")
-                        .also { out -> context.contentResolver.openInputStream(uri)?.use { src -> out.outputStream().use(src::copyTo) } }
-                }
-                val output = File(folder, "MorphAudio_${System.currentTimeMillis()}_${index + 1}.$format")
-                val args = mutableListOf("-y", "-i", input.absolutePath, "-vn")
-                when (format) {
-                    "mp3" -> args.addAll(listOf("-c:a", "libmp3lame", "-b:a", quality))
-                    "opus" -> args.addAll(listOf("-c:a", "libopus", "-b:a", quality))
-                    "ogg" -> args.addAll(listOf("-c:a", "libvorbis", "-b:a", quality))
-                    "flac" -> args.addAll(listOf("-c:a", "flac", "-compression_level", "5"))
-                }
-                args.add(output.absolutePath)
-                val session = withContext(Dispatchers.IO) {
-                    FFmpegKit.execute(args.joinToString(" ") { quote(it) })
-                }
-                if (ReturnCode.isSuccess(session.returnCode)) {
-                    withContext(Dispatchers.IO) {
-                        val values = ContentValues().apply {
-                            put(MediaStore.Audio.Media.DISPLAY_NAME, output.name)
-                            put(MediaStore.Audio.Media.MIME_TYPE, mimeFor(format))
-                            put(MediaStore.Audio.Media.RELATIVE_PATH, "Music/MorphAudio")
-                            put(MediaStore.Audio.Media.IS_PENDING, 1)
-                        }
-                        val dest = context.contentResolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values)
-                        if (dest != null) {
-                            context.contentResolver.openOutputStream(dest)?.use { target -> output.inputStream().use { it.copyTo(target) } }
-                            values.clear()
-                            values.put(MediaStore.Audio.Media.IS_PENDING, 0)
-                            context.contentResolver.update(dest, values, null, null)
-                        }
-                        output.delete()
-                        input.delete()
-                    }
-                    successes++
-                } else {
-                    status = "Не удалось преобразовать: ${names.getOrNull(index) ?: "файл"}"
-                }
-            } catch (e: Exception) {
-                status = "Ошибка: ${e.localizedMessage ?: "неизвестная ошибка"}"
-            }
-            done = index + 1
-            progress = done.toFloat() / selected.size.coerceAtLeast(1)
-        }
-        busy = false
-        status = "Готово: успешно ${successes} из ${selected.size}. Папка: Музыка/MorphAudio"
-    }
 
     MaterialTheme(
         colorScheme = darkColorScheme(
@@ -223,7 +168,20 @@ private fun MorphAudioScreen() {
                 }
                 item {
                     Button(
-                        onClick = { scope.launch { convertAll() } },
+                        onClick = {
+                            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
+                                context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+                            ) {
+                                legacyPermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                            } else {
+                                scope.launch {
+                                    convertAllFiles(context, selected, format, quality, names,
+                                        onStatus = { status = it },
+                                        onProgress = { current, total -> done = current; progress = current.toFloat() / total.coerceAtLeast(1) },
+                                        onBusy = { busy = it })
+                                }
+                            }
+                        },
                         enabled = selected.isNotEmpty() && !busy,
                         modifier = Modifier.fillMaxWidth().height(60.dp),
                         shape = RoundedCornerShape(18.dp),
@@ -245,7 +203,7 @@ private fun MorphAudioScreen() {
                     }
                 }
                 item {
-                    Text("Готовые файлы сохраняются в Музыка/MorphAudio", color = Color(0xFFAAA5C5), style = MaterialTheme.typography.bodySmall)
+                    Text("Готовые файлы сохраняются в папку Download", color = Color(0xFFAAA5C5), style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -253,3 +211,114 @@ private fun MorphAudioScreen() {
 }
 
 private fun quote(value: String): String = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
+
+private suspend fun convertAllFiles(
+    context: android.content.Context,
+    files: List<Uri>,
+    format: String,
+    quality: String,
+    names: List<String>,
+    onStatus: (String) -> Unit,
+    onProgress: (Int, Int) -> Unit,
+    onBusy: (Boolean) -> Unit
+) {
+    if (files.isEmpty()) return
+    onBusy(true)
+    var successes = 0
+    val failures = mutableListOf<String>()
+    try {
+        files.forEachIndexed { index, uri ->
+            var input: File? = null
+            var output: File? = null
+            try {
+                onStatus("Обработка ${index + 1} из ${files.size}…")
+                input = withContext(Dispatchers.IO) {
+                    val temp = File(context.cacheDir, "morph_input_${System.nanoTime()}.audio")
+                    val stream = context.contentResolver.openInputStream(uri)
+                        ?: throw IOException("Не удалось открыть выбранный файл")
+                    stream.use { source -> temp.outputStream().use { target -> source.copyTo(target) } }
+                    if (!temp.exists() || temp.length() == 0L) throw IOException("Исходный файл пуст")
+                    temp
+                }
+                output = File(context.cacheDir, "MorphAudio_${System.currentTimeMillis()}_${index + 1}.$format")
+                val args = mutableListOf("-y", "-i", input.absolutePath, "-vn", "-map", "0:a:0")
+                when (format) {
+                    "mp3" -> args.addAll(listOf("-c:a", "libmp3lame", "-b:a", quality, "-f", "mp3"))
+                    "opus" -> args.addAll(listOf("-c:a", "libopus", "-b:a", quality, "-vbr", "on", "-f", "opus"))
+                    "ogg" -> args.addAll(listOf("-c:a", "libvorbis", "-b:a", quality, "-f", "ogg"))
+                    "flac" -> args.addAll(listOf("-c:a", "flac", "-compression_level", "5", "-f", "flac"))
+                }
+                args.add(output.absolutePath)
+
+                val session = withContext(Dispatchers.IO) {
+                    FFmpegKit.executeWithArguments(args.toTypedArray())
+                }
+                if (!ReturnCode.isSuccess(session.returnCode)) {
+                    val detail = session.allLogsAsString?.lineSequence()?.lastOrNull { it.isNotBlank() }
+                        ?.takeLast(160) ?: "код ${session.returnCode}"
+                    throw IOException("FFmpeg: $detail")
+                }
+                if (!output.exists() || output.length() == 0L) {
+                    throw IOException("Конвертер не создал выходной файл")
+                }
+
+                withContext(Dispatchers.IO) {
+                    saveIntoDownloads(context, output, mimeForFormat(format))
+                }
+                successes++
+            } catch (e: Exception) {
+                val name = names.getOrNull(index) ?: "Файл ${index + 1}"
+                failures.add("$name: ${e.localizedMessage ?: "ошибка конвертации"}")
+            } finally {
+                withContext(Dispatchers.IO) {
+                    input?.delete()
+                    output?.delete()
+                }
+                onProgress(index + 1, files.size)
+            }
+        }
+        onStatus(
+            if (failures.isEmpty()) "Готово: успешно $successes из ${files.size}. Файлы находятся в Download."
+            else "Завершено: успешно $successes из ${files.size}. Ошибок: ${failures.size}. ${failures.first()}"
+        )
+    } finally {
+        onBusy(false)
+    }
+}
+
+private fun mimeForFormat(format: String): String = when (format) {
+    "mp3" -> "audio/mpeg"
+    "flac" -> "audio/flac"
+    "opus" -> "audio/opus"
+    else -> "audio/ogg"
+}
+
+private fun saveIntoDownloads(context: android.content.Context, source: File, mimeType: String) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, source.name)
+            put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+            put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val destination = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+            ?: throw IOException("Не удалось создать файл в Download")
+        try {
+            val output = context.contentResolver.openOutputStream(destination)
+                ?: throw IOException("Не удалось записать файл в Download")
+            output.use { target -> source.inputStream().use { it.copyTo(target) } }
+            val ready = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+            context.contentResolver.update(destination, ready, null, null)
+        } catch (error: Exception) {
+            context.contentResolver.delete(destination, null, null)
+            throw error
+        }
+    } else {
+        @Suppress("DEPRECATION")
+        val directory = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+        if (!directory.exists() && !directory.mkdirs()) throw IOException("Не удалось создать папку Download")
+        val destination = File(directory, source.name)
+        source.copyTo(destination, overwrite = true)
+    }
+}
