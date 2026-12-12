@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
+import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -77,7 +78,7 @@ private fun MorphAudioScreen() {
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         selected = uris
-        names = uris.map { uri -> uri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':') ?: "Аудиофайл" }
+        names = uris.map { uri -> queryDisplayName(context, uri) }
         status = if (uris.isEmpty()) "Файлы не выбраны" else "Выбрано файлов: ${uris.size}"
         done = 0
     }
@@ -210,6 +211,17 @@ private fun MorphAudioScreen() {
     }
 }
 
+private fun queryDisplayName(context: android.content.Context, uri: Uri): String {
+    val projection = arrayOf(OpenableColumns.DISPLAY_NAME)
+    context.contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
+        val column = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+        if (column >= 0 && cursor.moveToFirst()) {
+            cursor.getString(column)?.takeIf { it.isNotBlank() }?.let { return it }
+        }
+    }
+    return uri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':') ?: "Аудиофайл"
+}
+
 private fun quote(value: String): String = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
 
@@ -241,7 +253,9 @@ private suspend fun convertAllFiles(
                     if (!temp.exists() || temp.length() == 0L) throw IOException("Исходный файл пуст")
                     temp
                 }
-                output = File(context.cacheDir, "MorphAudio_${System.currentTimeMillis()}_${index + 1}.$format")
+                val originalName = names.getOrNull(index)?.takeIf { it.isNotBlank() } ?: "Аудиофайл"
+                val baseName = originalName.substringBeforeLast('.', originalName).ifBlank { originalName }
+                output = File(context.cacheDir, "$baseName.$format")
                 val args = mutableListOf("-y", "-i", input.absolutePath, "-vn", "-map", "0:a:0")
                 when (format) {
                     "mp3" -> args.addAll(listOf("-c:a", "libmp3lame", "-b:a", quality, "-f", "mp3"))
