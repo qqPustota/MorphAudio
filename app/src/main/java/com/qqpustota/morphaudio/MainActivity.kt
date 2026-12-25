@@ -150,7 +150,7 @@ private fun MorphAudioScreen() {
                         ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
                             OutlinedTextField(value = format.uppercase(), onValueChange = {}, readOnly = true, label = { Text("Конвертировать в") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) }, modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(16.dp))
                             ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                                listOf("mp3", "flac", "opus", "ogg").forEach { f ->
+                                listOf("mp3", "flac", "opus", "ogg", "m4a").forEach { f ->
                                     DropdownMenuItem(text = { Text(f.uppercase()) }, onClick = { format = f; expanded = false })
                                 }
                             }
@@ -199,7 +199,7 @@ private fun MorphAudioScreen() {
                             Text("Статус", fontWeight = FontWeight.Bold)
                             Text(status, color = Color(0xFFD4D0E8))
                             if (busy) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth(), color = Teal)
-                            Text("Поддерживаются FLAC · MP3 · OPUS · OGG", color = Color(0xFFAAA5C5), style = MaterialTheme.typography.labelSmall)
+                            Text("Поддерживаются FLAC · MP3 · OPUS · OGG · M4A", color = Color(0xFFAAA5C5), style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
@@ -262,6 +262,7 @@ private suspend fun convertAllFiles(
                     "opus" -> args.addAll(listOf("-c:a", "libopus", "-b:a", quality, "-vbr", "on", "-f", "opus"))
                     "ogg" -> args.addAll(listOf("-c:a", "libvorbis", "-b:a", quality, "-f", "ogg"))
                     "flac" -> args.addAll(listOf("-c:a", "flac", "-compression_level", "5", "-f", "flac"))
+                    "m4a" -> args.addAll(listOf("-c:a", "aac", "-b:a", quality, "-f", "ipod"))
                 }
                 args.add(output.absolutePath)
 
@@ -307,6 +308,7 @@ private fun mimeForFormat(format: String): String = when (format) {
     "mp3" -> "audio/mpeg"
     "flac" -> "audio/flac"
     "opus" -> "audio/opus"
+    "m4a" -> "audio/mp4"
     else -> "audio/ogg"
 }
 
