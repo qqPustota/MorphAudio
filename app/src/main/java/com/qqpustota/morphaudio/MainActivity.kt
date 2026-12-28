@@ -123,7 +123,7 @@ private fun MorphAudioScreen() {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("1. Аудиофайлы", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                        OutlinedButton(onClick = { picker.launch(arrayOf("audio/*", "application/ogg", "application/octet-stream")) }, modifier = Modifier.fillMaxWidth().height(58.dp), shape = RoundedCornerShape(17.dp)) {
+                        OutlinedButton(onClick = { picker.launch(arrayOf("audio/*", "application/ogg")) }, modifier = Modifier.fillMaxWidth().height(58.dp), shape = RoundedCornerShape(17.dp)) {
                             Icon(Icons.Rounded.FolderOpen, null)
                             Spacer(Modifier.width(10.dp))
                             Text(if (selected.isEmpty()) "Выбрать файлы" else "Добавить / заменить файлы")
@@ -199,7 +199,7 @@ private fun MorphAudioScreen() {
                             Text("Статус", fontWeight = FontWeight.Bold)
                             Text(status, color = Color(0xFFD4D0E8))
                             if (busy) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth(), color = Teal)
-                            Text("Поддерживаются WAV · FLAC · MP3 · OPUS · OGG · M4A; FSB (импорт при поддерживаемом банке)", color = Color(0xFFAAA5C5), style = MaterialTheme.typography.labelSmall)
+                            Text("Поддерживаются WAV · FLAC · MP3 · OPUS · OGG · M4A", color = Color(0xFFAAA5C5), style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
