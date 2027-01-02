@@ -150,12 +150,12 @@ private fun MorphAudioScreen() {
                         ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
                             OutlinedTextField(value = format.uppercase(), onValueChange = {}, readOnly = true, label = { Text("Конвертировать в") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) }, modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(16.dp))
                             ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                                listOf("mp3", "flac", "opus", "ogg", "m4a").forEach { f ->
+                                listOf("mp3", "flac", "opus", "ogg", "m4a", "wav").forEach { f ->
                                     DropdownMenuItem(text = { Text(f.uppercase()) }, onClick = { format = f; expanded = false })
                                 }
                             }
                         }
-                        if (format != "flac") {
+                        if (format != "flac" && format != "wav") {
                             ExposedDropdownMenuBox(expanded = qualityExpanded, onExpandedChange = { qualityExpanded = it }) {
                                 OutlinedTextField(value = quality, onValueChange = {}, readOnly = true, label = { Text("Битрейт") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(qualityExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(16.dp))
                                 ExposedDropdownMenu(expanded = qualityExpanded, onDismissRequest = { qualityExpanded = false }) {
@@ -199,7 +199,7 @@ private fun MorphAudioScreen() {
                             Text("Статус", fontWeight = FontWeight.Bold)
                             Text(status, color = Color(0xFFD4D0E8))
                             if (busy) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth(), color = Teal)
-                            Text("Поддерживаются FLAC · MP3 · OPUS · OGG · M4A", color = Color(0xFFAAA5C5), style = MaterialTheme.typography.labelSmall)
+                            Text("Поддерживаются WAV · FLAC · MP3 · OPUS · OGG · M4A", color = Color(0xFFAAA5C5), style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
@@ -263,6 +263,7 @@ private suspend fun convertAllFiles(
                     "ogg" -> args.addAll(listOf("-c:a", "libvorbis", "-b:a", quality, "-f", "ogg"))
                     "flac" -> args.addAll(listOf("-c:a", "flac", "-compression_level", "5", "-f", "flac"))
                     "m4a" -> args.addAll(listOf("-c:a", "aac", "-b:a", quality, "-f", "ipod"))
+                    "wav" -> args.addAll(listOf("-c:a", "pcm_s16le", "-f", "wav"))
                 }
                 args.add(output.absolutePath)
 
@@ -309,6 +310,7 @@ private fun mimeForFormat(format: String): String = when (format) {
     "flac" -> "audio/flac"
     "opus" -> "audio/opus"
     "m4a" -> "audio/mp4"
+    "wav" -> "audio/wav"
     else -> "audio/ogg"
 }
 
